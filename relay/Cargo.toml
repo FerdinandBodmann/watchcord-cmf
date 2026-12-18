@@ -1,0 +1,21 @@
+[package]
+name = "watchcord-relay"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Watchcord for the CMF Watch 3 Pro: holds the Discord session and answers the watch in small sealed replies"
+
+[dependencies]
+chrono = "0.4.46"
+getrandom = "0.3"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["raw_value"] }
+tiny_http = "0.12"
+tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json", "gzip"] }
+watchcord-wire = { path = "../crates/watchcord-wire" }
+
+[profile.release]
+lto = "thin"
+strip = true

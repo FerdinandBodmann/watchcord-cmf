@@ -1,0 +1,109 @@
+# Builds the watch app (target/watchcord.wp2app) and the relay, and runs every test.
+# The relay's address is built into the app: set the repository secret WATCHCORD_RELAY to
+# https://<pc-name>.<tailnet>.ts.net/w (Settings → Secrets and variables → Actions).
+# Same toolchain as fmctools/apps' own store CI, at the commit pinned below.
+# Every run uploads watchcord.zip (app, relay, README) as an artifact; a run on the default branch also commits it
+# and the bare watchcord.wp2app to build/ in the repo, to download from the repo page on the phone.
+name: Build
+
+on:
+  push:
+    paths-ignore: ["build/**"] # the workflow's own commit of the zip
+  workflow_dispatch:
+
+permissions:
+  contents: write # commits build/
+
+env:
+  # fmctools/apps, the workspace the app builds in (it pins the SDK itself)
+  FMC_APPS_REV: 996f71b841ef2c84e0cf154913b3f14289e7f571
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the relay address
+        env:
+          WATCHCORD_RELAY: ${{ secrets.WATCHCORD_RELAY }}
+        run: |
+          case "$WATCHCORD_RELAY" in
+            https://*) [ ${#WATCHCORD_RELAY} -le 120 ] || { echo "::error::WATCHCORD_RELAY is over 120 characters"; exit 1; } ;;
+            *) echo "::error::Set the repository secret WATCHCORD_RELAY to your relay's https://…/w address"; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@v4
+        with:
+          repository: fmctools/apps
+          ref: ${{ env.FMC_APPS_REV }}
+          path: fmc-apps
+
+      - name: Put Watchcord into the apps workspace
+        run: |
+          cp -r apps/watchcord fmc-apps/apps/
+          cp -r crates/watchcord-wire fmc-apps/crates/
+          printf '\n[profile.release.package.watchcord]\nopt-level = "z"\n' >> fmc-apps/apps/Cargo.toml
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabi
+          components: llvm-tools
+
+      - name: Put resvg on PATH
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/resvg.tar.gz" \
+            https://github.com/linebender/resvg/releases/download/v0.49.0/resvg-linux-x86_64.tar.gz
+          echo "216637e75e909e53e3098b0875cd5f7da2fdc8b4359771b4a29b539afff9d3f5  $RUNNER_TEMP/resvg.tar.gz" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/resvg.tar.gz" -C "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - uses: astral-sh/setup-uv@v6
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            fmc-apps/apps -> ../target
+            relay
+
+      - name: Build and test the watch app
+        working-directory: fmc-apps
+        env:
+          WATCHCORD_RELAY: ${{ secrets.WATCHCORD_RELAY }}
+        run: |
+          make build APP=watchcord
+          make test APP=watchcord
+
+      - name: Build and test the relay
+        working-directory: relay
+        run: |
+          cargo test --release
+          cargo build --release
+
+      - name: Bundle the zip
+        run: |
+          mkdir -p dist/watchcord
+          cp fmc-apps/target/watchcord.wp2app relay/target/release/watchcord-relay README.md dist/watchcord/
+          cp fmc-apps/target/watchcord.wp2app dist/
+          (cd dist && zip -qr watchcord.zip watchcord)
+          unzip -l dist/watchcord.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: watchcord
+          path: dist/watchcord.zip
+          if-no-files-found: error
+
+      - name: Commit the zip to build/
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        run: |
+          mkdir -p build
+          cp dist/watchcord.zip dist/watchcord.wp2app build/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add build/watchcord.zip build/watchcord.wp2app
+          git diff --cached --quiet && exit 0
+          git commit -m "Build ${GITHUB_SHA::7}"
+          git pull --rebase
+          git push

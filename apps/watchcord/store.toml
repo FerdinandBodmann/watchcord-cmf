@@ -1,0 +1,6 @@
+# The app's listing in the FMC store (README.md, "store.toml"). The page's body is store.md.
+name = "Watchcord"
+summary = "Discord on your wrist: a server ring the crown turns, channels, DMs, chat, quick replies and a keyboard"
+version = "0.1.0"
+author = "homek1llua"
+screenshots = ["shots/ring.png", "shots/channels.png", "shots/chat.png", "shots/compose.png"]
