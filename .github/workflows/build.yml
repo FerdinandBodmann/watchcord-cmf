@@ -1,9 +1,9 @@
 # Builds the watch app (target/watchcord.wp2app) and the relay, and runs every test.
-# The relay's address is built into the app: set the repository secret WATCHCORD_RELAY to
-# https://<pc-name>.<tailnet>.ts.net/w (Settings → Secrets and variables → Actions).
+# The relay's address is built into the app: RELAY below, or the repository secret WATCHCORD_RELAY if one is set.
 # Same toolchain as fmctools/apps' own store CI, at the commit pinned below.
-# Every run uploads watchcord.zip (app, relay, README) as an artifact; a run on the default branch also commits it
-# and the bare watchcord.wp2app to build/ in the repo, to download from the repo page on the phone.
+# A run on the default branch commits build/watchcord.zip (app, relay, README) and the bare build/watchcord.wp2app
+# to the repo, to download from the repo page on the phone. (No artifact upload: the account's artifact storage
+# is full.)
 name: Build
 
 on:
@@ -17,6 +17,7 @@ permissions:
 env:
   # fmctools/apps, the workspace the app builds in (it pins the SDK itself)
   FMC_APPS_REV: 996f71b841ef2c84e0cf154913b3f14289e7f571
+  RELAY: https://t14.tail8d7723.ts.net/w
 
 jobs:
   build:
@@ -26,11 +27,11 @@ jobs:
 
       - name: Check the relay address
         env:
-          WATCHCORD_RELAY: ${{ secrets.WATCHCORD_RELAY }}
+          WATCHCORD_RELAY: ${{ secrets.WATCHCORD_RELAY || env.RELAY }}
         run: |
           case "$WATCHCORD_RELAY" in
             https://*) [ ${#WATCHCORD_RELAY} -le 120 ] || { echo "::error::WATCHCORD_RELAY is over 120 characters"; exit 1; } ;;
-            *) echo "::error::Set the repository secret WATCHCORD_RELAY to your relay's https://…/w address"; exit 1 ;;
+            *) echo "::error::WATCHCORD_RELAY must be your relay's https://…/w address"; exit 1 ;;
           esac
 
       - uses: actions/checkout@v4
@@ -70,7 +71,7 @@ jobs:
       - name: Build and test the watch app
         working-directory: fmc-apps
         env:
-          WATCHCORD_RELAY: ${{ secrets.WATCHCORD_RELAY }}
+          WATCHCORD_RELAY: ${{ secrets.WATCHCORD_RELAY || env.RELAY }}
         run: |
           make build APP=watchcord
           make test APP=watchcord
@@ -88,12 +89,6 @@ jobs:
           cp fmc-apps/target/watchcord.wp2app dist/
           (cd dist && zip -qr watchcord.zip watchcord)
           unzip -l dist/watchcord.zip
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: watchcord
-          path: dist/watchcord.zip
-          if-no-files-found: error
 
       - name: Commit the zip to build/
         if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)

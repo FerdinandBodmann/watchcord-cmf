@@ -76,8 +76,8 @@ whole URL under 120 characters.
 
 1. Push this folder to a GitHub repo of yours. Keep it private if you don't want your tunnel address visible. The
    address is built into the app, but without the pairing code it gets a stranger nothing.
-2. In the repo, under Settings → Secrets and variables → Actions → New repository secret, add `WATCHCORD_RELAY` =
-   `https://<pc-name>.<tailnet>.ts.net/w`.
+2. Set `RELAY` at the top of `.github/workflows/build.yml` to `https://<pc-name>.<tailnet>.ts.net/w` (or add a
+   `WATCHCORD_RELAY` repository secret, which takes precedence).
 3. Push, or go to Actions → Build → Run workflow. The workflow builds the app inside fmctools/apps at a pinned
    commit and runs every test. It then commits `build/watchcord.zip` (the `.wp2app`, the relay binary and this
    README) and `build/watchcord.wp2app` to the repo. The relay binary runs on Arch as it is, so you can skip
